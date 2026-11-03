@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from ..modulebase import *
 from ..config import *
@@ -78,6 +78,32 @@ class labyrinth_start_reroll(Module):
             8: {eLabyrinthBlockType.BOSS_QUEST},
         },
     }
+
+    def _serialize_map(self, map_list: List) -> List[Dict[str, Any]]:
+        """把协议地图序列化成可 JSON 化的列表，塞进 ModuleResult.extra。
+
+        为什么需要它：路线文本（log）只给出**选中的那一条路**，而下游的自动化客户端
+        要把路线步骤绑到屏幕上看得见的那几个节点上——它需要的是**整张地图的拓扑**：
+        每个 block 的列/行/类型，以及 next_block_id_list 给出的连通关系。
+        limingjie 的 `LabyrinthNodeMatcher` 吃的就是这个（它的 `LabyrinthMapNode`）。
+
+        字段刻意与 limingjie `LabyrinthMapNode` 对齐，少一个都绑不起来：
+        block_id 是身份，area/column/row 是几何，block_type 是语义，
+        next_block_id_list 是连通。is_visited / quest_id 一并带上，诊断时用得上。
+        """
+        serialized = []
+        for block in map_list or []:
+            serialized.append({
+                "block_id": block.block_id,
+                "area": block.area,
+                "column": block.column,
+                "row": block.row,
+                "block_type": int(block.block_type) if block.block_type is not None else 0,
+                "quest_id": getattr(block, "quest_id", None),
+                "is_visited": getattr(block, "is_visited", None),
+                "next_block_id_list": list(block.next_block_id_list or []),
+            })
+        return serialized
 
     def _block_type(self, block) -> int:
         return int(block.block_type) if block.block_type is not None else 0
@@ -273,6 +299,13 @@ class labyrinth_start_reroll(Module):
                 self._log(f"刷到{'完美' if perfect_start else ''}路线，总尝试次数：{attempt}")
                 for area in sorted(routes):
                     self._log(self._format_route(area, routes[area], enter.map_list or [], area3_bosses, area5_bosses))
+                # 协议地图拓扑随结果一起返回（ModuleResult.extra）。
+                # 下游靠它把路线步骤绑到屏幕节点；没有它，只能按列基数猜。
+                self.extra["labyrinth_map"] = self._serialize_map(enter.map_list)
+                self.extra["labyrinth_route_block_ids"] = {
+                    str(area): [block.block_id for block in route]
+                    for area, route in sorted(routes.items())
+                }
                 return
 
             if enter.enter_id:

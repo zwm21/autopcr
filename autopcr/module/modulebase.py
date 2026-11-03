@@ -129,6 +129,16 @@ class ModuleResult:
     log: str = ""
     table: ResultTable = field(default_factory=ResultTable)
     status: eResultStatus = eResultStatus.SUCCESS
+    # 模块自定义的附加数据，JSON 里原样带回。
+    #
+    # 存在的理由：有些工具的产出不只是给人看的日志/表格。黎明界刷开局就是——
+    # 路线文本（log）已经足够人看，但下游的自动化客户端需要**协议地图拓扑**
+    # （block_id / column / row / block_type / next_block_id_list）才能把路线步骤
+    # 绑到屏幕上的具体节点，那正是 limingjie `LabyrinthNodeMatcher` 的输入。
+    # 塞进 log 会污染人读的输出，所以单开一个字段。
+    #
+    # 向后兼容：老结果没有这个字段，dataclasses_json 反序列化时取默认空 dict。
+    extra: Dict[str, Any] = field(default_factory=dict)
 
 # refers to a schudule to be done
 class Module:
@@ -145,6 +155,8 @@ class Module:
         self.config_overrides: Dict[str, Any] = {}
         self.implmented = True
         self.need_login = True
+        # 模块自定义的附加数据，do_from 结束时整份搬进 ModuleResult.extra。
+        self.extra: Dict[str, Any] = {}
         from .modulemgr import ModuleManager
         self._parent: ModuleManager = parent
         self.log = []
@@ -211,6 +223,7 @@ class Module:
         try:
             self.log.clear()
             self.warn.clear()
+            self.extra.clear()
 
             if self.need_login:
                 if client.logged == eLoginStatus.NOT_LOGGED or not client.data.ready:
@@ -247,6 +260,7 @@ class Module:
         finally:
             result.log = ('\n'.join(self.log) + "\n" + result.log).strip() or "ok"
             result.table = self.table
+            result.extra = self.extra
 
         return result
 
