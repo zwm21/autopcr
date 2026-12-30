@@ -210,7 +210,7 @@ tool_modules = ModuleList(
         labyrinth_start_reroll,
         ex_equip_rainbow_enchance,
         ex_equip_power_maximun,
-        remove_cb_ex_equip,
+        remove_ex_equip,
         set_my_party2,
         find_talent_quest,
         find_clan_talent_quest,
